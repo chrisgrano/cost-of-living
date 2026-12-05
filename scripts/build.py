@@ -34,6 +34,7 @@ URLS = {
     "cbsa": "https://www2.census.gov/programs-surveys/metro-micro/geographies/reference-files/2023/delineation-files/list1_2023.xlsx",
     "idor": "https://tax.illinois.gov/content/dam/soi/en/web/tax/research/taxrates/documents/salestaxrates/ordmache-current.txt",
     "pmms": "https://www.freddiemac.com/pmms/docs/PMMS_history.csv",
+    "redfin_tracker": "https://redfin-public-data.s3.us-west-2.amazonaws.com/redfin_market_tracker/city_market_tracker.tsv000.gz",
     "redfin_cities": "https://redfin-public-data.s3.us-west-2.amazonaws.com/redfin_data_center/housing_market/monthly/all_cities.csv",
     "regions": "https://raw.githubusercontent.com/chrisgrano/chicagoland-news/main/config/regions.json",
     "redfin": "https://raw.githubusercontent.com/chrisgrano/chicagoland-news/main/data/market-stats.json",
@@ -321,7 +322,51 @@ def illinois_sales_tax():
 
 
 def redfin_ppsf():
-    """{(key, ST): (median price per sq ft, period end)} from Redfin's monthly city file (all residential)."""
+    """{(key, ST): (median price per sq ft, period end, 'sale'|'list')} for US cities.
+
+    First choice: Redfin's market tracker (median SOLD price per sq ft, all residential).
+    Fallback: Redfin's monthly city file (median NEW LISTING price per sq ft)."""
+    try:
+        return redfin_tracker()
+    except Exception as e:
+        log("Redfin tracker failed (%s); using new-listing price per sq ft" % e)
+        return redfin_list_ppsf()
+
+
+def redfin_tracker():
+    import gzip
+    req = urllib.request.Request(URLS["redfin_tracker"], headers=UA)
+    resp = urllib.request.urlopen(req, timeout=1500)
+    text = io.TextIOWrapper(gzip.GzipFile(fileobj=resp), encoding="utf-8", newline="")
+    head = [h.strip().strip('"').lower() for h in text.readline().rstrip("\n").split("\t")]
+    ix = {h: i for i, h in enumerate(head)}
+    need = ["period_end", "city", "state_code", "property_type", "median_ppsf"]
+    if any(n not in ix for n in need):
+        raise RuntimeError("tracker columns: %s" % head[:30])
+    sa, sold = ix.get("is_seasonally_adjusted"), ix.get("homes_sold")
+    out = {}
+    for line in text:
+        r = [x.strip('"') for x in line.rstrip("\n").split("\t")]
+        if len(r) < len(head):
+            continue
+        if r[ix["property_type"]].lower() != "all residential":
+            continue
+        if sa is not None and r[sa].lower() in ("true", "t"):
+            continue
+        v = num(r[ix["median_ppsf"]])
+        n = num(r[sold]) if sold is not None else None
+        if not v or (n is not None and n < 5):
+            continue
+        k, end = (key(r[ix["city"]]), r[ix["state_code"]]), r[ix["period_end"]]
+        if k not in out or out[k][1] < end:
+            out[k] = (round(v), end, "sale")
+    if len(out) < 1000:
+        raise RuntimeError("only %d towns" % len(out))
+    log("Redfin sold price per sq ft: %d towns (Naperville %s)" % (len(out), out.get(("naperville", "IL"))))
+    return out
+
+
+def redfin_list_ppsf():
     req = urllib.request.Request(URLS["redfin_cities"], headers=UA)
     resp = urllib.request.urlopen(req, timeout=1500)
     text = io.TextIOWrapper(resp, encoding="utf-8", newline="")
@@ -329,43 +374,24 @@ def redfin_ppsf():
     r = csv.reader(text)
     head = [h.strip().upper() for h in next(r)]
     ix = {h: i for i, h in enumerate(head)}
-    log("Redfin columns: %s" % head[:40])
-
-    def col(*names):
-        for n in names:
-            if n in ix:
-                return ix[n]
-        for h, i in ix.items():
-            if any(h.startswith(n) for n in names):
-                return i
-        return None
-    c = {"name": col("REGION NAME", "REGION"), "end": col("PERIOD END"), "sa": col("IS SEASONALLY ADJUSTED"),
-         "ppsf": col("MEDIAN SALE PPSF NSA", "MEDIAN SALE PPSF", "MEDIAN PPSF"), "type": col("PROPERTY TYPE"),
-         "st": col("STATE CODE"), "sold": col("HOMES SOLD")}
-    if c["ppsf"] is None or c["name"] is None:
+    pi = next((i for h, i in ix.items() if "PER SQ" in h and "MOM" not in h and "YOY" not in h), None)
+    ni, ei, si = ix.get("REGION NAME"), ix.get("PERIOD END"), ix.get("IS SEASONALLY ADJUSTED")
+    if pi is None or ni is None:
         raise RuntimeError("Redfin file has no price-per-sq-ft column")
     out = {}
     for row in r:
-        try:
-            if c["sa"] is not None and row[c["sa"]].strip().lower() in ("true", "t", "1"):
-                continue
-            if c["type"] is not None and row[c["type"]].strip().lower() not in ("all residential", ""):
-                continue
-            name = row[c["name"]].strip()
-            st = row[c["st"]].strip() if c["st"] is not None else ""
-            m = re.match(r"^(.*),\s*([A-Z]{2})$", name)
-            if m:
-                name, st = m.group(1), m.group(2)
-            v = num(row[c["ppsf"]])
-            sold = num(row[c["sold"]]) if c["sold"] is not None else None
-            if not v or not st or (sold is not None and sold < 5):
-                continue
-            k, end = (key(name), st), row[c["end"]].strip()
-            if k not in out or out[k][1] < end:
-                out[k] = (round(v), end)
-        except Exception:
+        if len(row) <= max(pi, ni, ei or 0):
             continue
-    log("Redfin price per sq ft: %d towns (IL sample Naperville %s)" % (len(out), out.get(("naperville", "IL"))))
+        if si is not None and row[si].strip().lower() in ("true", "t", "1"):
+            continue
+        m = re.match(r"^(.*),\s*([A-Z]{2})$", row[ni].strip())
+        v = num(row[pi])
+        if not m or not v:
+            continue
+        k, end = (key(m.group(1)), m.group(2)), row[ei].strip()
+        if k not in out or out[k][1] < end:
+            out[k] = (round(v), end, "list")
+    log("Redfin new-listing price per sq ft: %d towns (Naperville %s)" % (len(out), out.get(("naperville", "IL"))))
     return out
 
 
@@ -523,6 +549,7 @@ def main():
         "updated": today, "acs_year": year, "rpp_year": rpp_year,
         "zillow_month": max([v[1] for v in zhvi.values()] or [None]),
         "mortgage": mort, "failed_sources": errors,
+        "ppsf_kind": next((v[2] for v in ppsf.values()), None),
     }
     os.makedirs(SITE, exist_ok=True)
     with open(os.path.join(SITE, "suburbs.json"), "w") as f:
