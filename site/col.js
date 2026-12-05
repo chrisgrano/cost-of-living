@@ -226,7 +226,7 @@ font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:var(--navy);
       fromTown: r.a.n, fromState: r.a.st, toTown: r.b.n, toSlug: r.b.slug,
       housing: state.own ? "Own" : "Rent", sqft: state.own ? String(state.sqft) : "", income: Math.round(state.income),
       household: state.joint ? "Married" : "Single", totalNow: Math.round(r.ta), totalThere: Math.round(r.tb), diff: Math.round(diff),
-      headline: "Life in " + r.b.n + " would cost about " + money(Math.abs(diff)) + " " + (diff >= 0 ? "more" : "less") + " a month than " + r.a.n + ", " + r.a.st,
+      headline: Math.abs(diff) < 25 ? "Life in " + r.b.n + " would cost about the same as " + r.a.n + ", " + r.a.st : "Life in " + r.b.n + " would cost about " + money(Math.abs(diff)) + " " + (diff >= 0 ? "more" : "less") + " a month than " + r.a.n + ", " + r.a.st,
       lines: lines,
       shareUrl: location.origin + location.pathname + "#from=" + encodeURIComponent(r.a.n + ", " + r.a.st) + "&to=" + r.b.slug,
       page: location.href
