@@ -390,6 +390,18 @@ def main():
             groups.append([label, nonhousing(par), par.get("util"), par.get("all")])
         return group_ix[label]
 
+    # Census median rent lags market rents by years. Where Zillow has no rent index
+    # for a town, scale its Census rent by the state's typical Zillow/Census ratio.
+    ratios = {}
+    for p in places:
+        st = STATES.get(p.get("state"), (None,))[0]
+        z = zori.get((key(clean_place(p["NAME"])), st)) if st else None
+        c = num(p.get("rent"))
+        if z and c:
+            ratios.setdefault(st, []).append(z[0] / c)
+    rent_ratio = {st: sorted(v)[len(v) // 2] for st, v in ratios.items() if len(v) >= 5}
+    log("Rent scale by state (Zillow/Census): IL %.2f, TX %.2f" % (rent_ratio.get("IL", 0), rent_ratio.get("TX", 0)))
+
     rows, il_rows = [], {}
     for p in places:
         statefp, placefp = p.get("state"), p.get("place")
@@ -405,7 +417,9 @@ def main():
             taxrate = round(100 * mt / mv, 3) if mt and mv and mt < 10000 else None
         k = (key(name), st)
         hv = zhvi.get(k, (None, None))[0] or num(p.get("value"))
-        rent = zori.get(k, (None, None))[0] or num(p.get("rent"))
+        rent = zori.get(k, (None, None))[0]
+        if not rent and num(p.get("rent")):
+            rent = num(p.get("rent")) * rent_ratio.get(st, 1.0)
         g = group_for(st, statefp, placefp)
         rec = {
             "n": name, "st": st, "pop": int(pop),

@@ -130,7 +130,7 @@ font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:var(--navy);
     } else {
       A.house = state.myRent || a.rent; B.house = state.theirRent || b.rent;
       A.ptax = 0; B.ptax = 0;
-      rows.push(["Rent", A.house, B.house, a.rz ? "Typical rent (Zillow)" : "Median rent (Census)", b.rz ? "Typical rent (Zillow)" : "Median rent (Census)"]);
+      rows.push(["Rent", A.house, B.house, a.rz ? "Typical rent (Zillow)" : "Estimated rent", b.rz ? "Typical rent (Zillow)" : "Estimated rent"]);
     }
     A.itax = incomeTax(a.st, state.income, state.joint) / 12; B.itax = incomeTax("IL", state.income, state.joint) / 12;
     rows.push(["State income tax", A.itax, B.itax, a.st === "IL" ? "Illinois 4.95% flat" : (data.taxes.income[a.st] && data.taxes.income[a.st].t === "none" ? "No state income tax" : a.st + " brackets"), "Illinois 4.95% flat"]);
@@ -179,7 +179,7 @@ font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:var(--navy);
       '<div class="c-facts">' + facts.map(function (f) { return '<div class="c-fact"><div class="c-k">' + f[0] + '</div><div class="c-v">' + f[1] + '</div><div class="c-s">' + f[2] + "</div></div>"; }).join("") + "</div>" +
       '<div class="c-cta"><a class="c-btn p" href="' + esc(url) + '">Explore ' + esc(b.n) + '</a><a class="c-btn s" href="' + esc(CONTACT_URL) + '">Find towns that fit your budget</a></div>' +
       '<details class="c-notes"><summary>How we estimate this</summary><p>These are estimates to help you compare, not a quote. ' +
-      "Home values and rents are Zillow's typical values (" + (data.meta.zillow_month || "latest") + ")" + (a.hvz && b.hvz ? "" : "; where Zillow doesn't cover a town we use Census medians") + ". " +
+      "Home values and rents are Zillow's typical values (" + (data.meta.zillow_month || "latest") + ")" + (a.hvz && b.hvz && a.rz && b.rz ? "" : "; where Zillow doesn't cover a town we estimate from Census figures") + ". " +
       "Property tax rates are each town's effective rate (taxes paid ÷ home values) from the Census American Community Survey " + (data.meta.acs_year - 4) + "–" + data.meta.acs_year + "; your actual bill depends on the home, township and exemptions. " +
       "Mortgage payments use Freddie Mac's latest 30-year rate (" + data.meta.mortgage.rate + "%) and leave out homeowners insurance, HOA dues and PMI. " +
       "State income tax uses " + new Date().getFullYear() + " brackets with the standard deduction and personal exemptions (Tax Foundation); local income taxes aren't included, and federal taxes are the same in both places. " +
