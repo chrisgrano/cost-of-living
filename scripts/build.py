@@ -34,6 +34,7 @@ URLS = {
     "cbsa": "https://www2.census.gov/programs-surveys/metro-micro/geographies/reference-files/2023/delineation-files/list1_2023.xlsx",
     "idor": "https://tax.illinois.gov/content/dam/soi/en/web/tax/research/taxrates/documents/salestaxrates/ordmache-current.txt",
     "pmms": "https://www.freddiemac.com/pmms/docs/PMMS_history.csv",
+    "redfin_cities": "https://redfin-public-data.s3.us-west-2.amazonaws.com/redfin_data_center/housing_market/monthly/all_cities.csv",
     "regions": "https://raw.githubusercontent.com/chrisgrano/chicagoland-news/main/config/regions.json",
     "redfin": "https://raw.githubusercontent.com/chrisgrano/chicagoland-news/main/data/market-stats.json",
 }
@@ -319,6 +320,55 @@ def illinois_sales_tax():
     return out
 
 
+def redfin_ppsf():
+    """{(key, ST): (median price per sq ft, period end)} from Redfin's monthly city file (all residential)."""
+    req = urllib.request.Request(URLS["redfin_cities"], headers=UA)
+    resp = urllib.request.urlopen(req, timeout=1500)
+    text = io.TextIOWrapper(resp, encoding="utf-8", newline="")
+    csv.field_size_limit(10**8)
+    r = csv.reader(text)
+    head = [h.strip().upper() for h in next(r)]
+    ix = {h: i for i, h in enumerate(head)}
+    log("Redfin columns: %s" % head[:40])
+
+    def col(*names):
+        for n in names:
+            if n in ix:
+                return ix[n]
+        for h, i in ix.items():
+            if any(h.startswith(n) for n in names):
+                return i
+        return None
+    c = {"name": col("REGION NAME", "REGION"), "end": col("PERIOD END"), "sa": col("IS SEASONALLY ADJUSTED"),
+         "ppsf": col("MEDIAN SALE PPSF NSA", "MEDIAN SALE PPSF", "MEDIAN PPSF"), "type": col("PROPERTY TYPE"),
+         "st": col("STATE CODE"), "sold": col("HOMES SOLD")}
+    if c["ppsf"] is None or c["name"] is None:
+        raise RuntimeError("Redfin file has no price-per-sq-ft column")
+    out = {}
+    for row in r:
+        try:
+            if c["sa"] is not None and row[c["sa"]].strip().lower() in ("true", "t", "1"):
+                continue
+            if c["type"] is not None and row[c["type"]].strip().lower() not in ("all residential", ""):
+                continue
+            name = row[c["name"]].strip()
+            st = row[c["st"]].strip() if c["st"] is not None else ""
+            m = re.match(r"^(.*),\s*([A-Z]{2})$", name)
+            if m:
+                name, st = m.group(1), m.group(2)
+            v = num(row[c["ppsf"]])
+            sold = num(row[c["sold"]]) if c["sold"] is not None else None
+            if not v or not st or (sold is not None and sold < 5):
+                continue
+            k, end = (key(name), st), row[c["end"]].strip()
+            if k not in out or out[k][1] < end:
+                out[k] = (round(v), end)
+        except Exception:
+            continue
+    log("Redfin price per sq ft: %d towns (IL sample Naperville %s)" % (len(out), out.get(("naperville", "IL"))))
+    return out
+
+
 def mortgage_rate():
     text = fetch(URLS["pmms"]).decode("utf-8-sig")
     r = csv.reader(io.StringIO(text))
@@ -362,6 +412,7 @@ def main():
     year, places = acs(names)  # required
     zhvi = safe("zhvi", lambda: zillow(URLS["zhvi"]), {})
     zori = safe("zori", lambda: zillow(URLS["zori"]), {})
+    ppsf = safe("redfin_cities", redfin_ppsf, {})
     log("Zillow: %d home value towns, %d rent towns" % (len(zhvi), len(zori)))
     by_cbsa, by_state, nonmetro, rpp_year = safe("rpp", rpp_tables, ({}, {}, {}, None))
     c2m = safe("cbsa", county_to_cbsa, {})
@@ -424,6 +475,7 @@ def main():
         rec = {
             "n": name, "st": st, "pop": int(pop),
             "hv": int(hv) if hv else None, "hvz": 1 if k in zhvi else 0,
+            "ppsf": ppsf.get(k, (None,))[0],
             "rent": int(rent) if rent else None, "rz": 1 if k in zori else 0,
             "tax": taxrate, "inc": int(num(p.get("inc")) or 0) or None, "g": g,
         }
@@ -455,7 +507,7 @@ def main():
             vals = sorted(set(v for c, v in rates.items() if c != "_varies"))
             suburbs.append({
                 "n": town, "slug": slug(town), "region": reg["name"], "pop": rec["pop"],
-                "hv": rec["hv"], "hvz": rec["hvz"], "rent": rec["rent"], "rz": rec["rz"],
+                "hv": rec["hv"], "hvz": rec["hvz"], "ppsf": rec["ppsf"], "rent": rec["rent"], "rz": rec["rz"],
                 "tax": rec["tax"], "inc": rec["inc"], "g": rec["g"],
                 "sales": vals[0] if len(vals) == 1 else (vals or None),
                 "redfin": rf.get("median_sale_price"),
@@ -476,7 +528,7 @@ def main():
     with open(os.path.join(SITE, "suburbs.json"), "w") as f:
         json.dump({"meta": meta, "groups": groups, "suburbs": suburbs, "taxes": {"income": taxes["income"], "sales": taxes["sales"]}},
                   f, separators=(",", ":"))
-    cols = ["n", "st", "pop", "hv", "hvz", "rent", "rz", "tax", "inc", "g"]
+    cols = ["n", "st", "pop", "hv", "hvz", "ppsf", "rent", "rz", "tax", "inc", "g"]
     with open(os.path.join(SITE, "places.json"), "w") as f:
         json.dump({"cols": cols, "rows": [[r[c] for c in cols] for r in rows]}, f, separators=(",", ":"))
     log("Wrote site files. Chicago metro group: %s" % (chi,))
