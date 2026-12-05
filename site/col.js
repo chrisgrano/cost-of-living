@@ -169,7 +169,7 @@ font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:var(--navy);
       ["Typical home", k$(b.hv), "vs " + k$(a.hv) + " in " + esc(a.n)],
       ["Typical rent", b.rent ? money(b.rent) : "—", a.rent ? "vs " + money(a.rent) + " now" : ""],
       ["Property tax rate", (b.tax || 0).toFixed(2) + "%", "vs " + (a.tax || 0).toFixed(2) + "% now"],
-      ["Sales tax", sales, a.st === "IL" ? "" : "vs ~" + aSales + "% avg in " + a.st]
+      ["Sales tax", sales, (b.sv ? "Varies by location. " : "") + (a.st === "IL" ? "" : "vs ~" + aSales + "% avg in " + a.st)]
     ];
     if (b.redfin) facts[0][2] = "Recent median sale " + k$(b.redfin);
     var url = TOWN_URL.replace("{slug}", b.slug).replace("{name}", encodeURIComponent(b.n));

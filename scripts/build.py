@@ -151,18 +151,42 @@ def zillow(url):
     return out
 
 
-def acs():
-    """ACS 5-year place data for every state. Returns (year, rows)."""
-    fields = ["NAME", "B01003_001E", "B19013_001E", "B25064_001E", "B25077_001E", "B25090_001E", "B25082_001E", "B25103_001E"]
+ACS_TABLES = {"B01003": "pop", "B19013": "inc", "B25064": "rent", "B25077": "value", "B25082": "aggval", "B25090": "aggtax", "B25103": "medtax"}
+
+
+def acs(names):
+    """ACS 5-year estimates for every place, from the Census summary file (no API key needed).
+
+    names: {(statefp, placefp): 'Naperville city'} from the place-county file.
+    Returns (year, rows) with rows like {'state','place','NAME', 'pop', 'inc', ...}."""
     for year in ACS_YEARS:
-        rows = []
+        base = "https://www2.census.gov/programs-surveys/acs/summary_file/%d/table-based-SF/data/5YRData/acsdt5y%d-%%s.dat" % (year, year)
+        out = {}
         try:
-            for fips in STATES:
-                url = "https://api.census.gov/data/%d/acs/acs5?get=%s&for=place:*&in=state:%s" % (year, ",".join(fields), fips)
-                data = json.loads(fetch(url, 120))
-                head = data[0]
-                for d in data[1:]:
-                    rows.append(dict(zip(head, d)))
+            for table, field in ACS_TABLES.items():
+                req = urllib.request.Request(base % table.lower(), headers=UA)
+                with urllib.request.urlopen(req, timeout=900) as r:
+                    text = io.TextIOWrapper(r, encoding="latin-1", newline="")
+                    head = text.readline().rstrip("\r\n").split("|")
+                    est = next((i for i, h in enumerate(head) if re.search(r"_E0*1$", h)), 1)
+                    gi = head.index("GEO_ID") if "GEO_ID" in head else 0
+                    n = 0
+                    for line in text:
+                        if not line.startswith("1600000US"):
+                            continue
+                        parts = line.rstrip("\r\n").split("|")
+                        g = parts[gi][9:]
+                        out.setdefault(g, {})[field] = parts[est] if est < len(parts) else ""
+                        n += 1
+                log("ACS %d %s: %d places (column %s)" % (year, table, n, head[est] if est < len(head) else est))
+            rows = []
+            for g, v in out.items():
+                sf, pf = g[:2], g[2:]
+                v.update({"state": sf, "place": pf, "NAME": names.get((sf, pf), "")})
+                if v["NAME"]:
+                    rows.append(v)
+            if len(rows) < 20000:
+                raise RuntimeError("only %d places" % len(rows))
             log("ACS %d: %d places" % (year, len(rows)))
             return year, rows
         except Exception as e:
@@ -231,15 +255,16 @@ def place_to_county():
     r = csv.reader(io.StringIO(text), delimiter="|")
     head = [h.strip().upper() for h in next(r)]
     ix = {h: i for i, h in enumerate(head)}
-    out = {}
+    out, names = {}, {}
     for row in r:
         try:
             sf, pf, cf = row[ix["STATEFP"]], row[ix["PLACEFP"]], row[ix["COUNTYFP"]]
         except Exception:
             continue
         out.setdefault((sf, pf), sf + cf)
+        names.setdefault((sf, pf), row[ix["PLACENAME"]])
     log("Place-county pairs: %d" % len(out))
-    return out
+    return out, names
 
 
 def county_to_cbsa():
@@ -283,9 +308,12 @@ def illinois_sales_tax():
         r = int(rate) / 1000.0  # v99999: 06250 -> 6.250%
         if flag == "Y" or r == 0:
             r = int(l[79:84]) / 1000.0 if l[79:84].isdigit() and int(l[79:84]) else None  # low rate
-        if not r or "UNINCORP" in name.upper():
+        if "UNINCORP" in name.upper():
             continue
         k = key(name)
+        if not r:  # rate depends on the address (business districts); note it
+            out.setdefault(k, {})["_varies"] = 1
+            continue
         out.setdefault(k, {})[county.title()] = round(r, 3)
     log("IDOR towns: %d" % len(out))
     return out
@@ -330,12 +358,12 @@ def main():
             LOG.append(traceback.format_exc())
             return default
 
-    year, places = acs()  # required
+    p2c, names = place_to_county()  # required
+    year, places = acs(names)  # required
     zhvi = safe("zhvi", lambda: zillow(URLS["zhvi"]), {})
     zori = safe("zori", lambda: zillow(URLS["zori"]), {})
     log("Zillow: %d home value towns, %d rent towns" % (len(zhvi), len(zori)))
     by_cbsa, by_state, nonmetro, rpp_year = safe("rpp", rpp_tables, ({}, {}, {}, None))
-    p2c = safe("placecounty", place_to_county, {})
     c2m = safe("cbsa", county_to_cbsa, {})
     il_tax = safe("idor", illinois_sales_tax, {})
     mort = safe("pmms", mortgage_rate, prev_sub.get("mortgage"))
@@ -368,22 +396,22 @@ def main():
         if statefp not in STATES:
             continue
         st = STATES[statefp][0]
-        name = clean_place(p["NAME"].rsplit(",", 1)[0])
-        pop = num(p.get("B01003_001E")) or 0
-        aggtax, aggval = num(p.get("B25090_001E")), num(p.get("B25082_001E"))
+        name = clean_place(p["NAME"])
+        pop = num(p.get("pop")) or 0
+        aggtax, aggval = num(p.get("aggtax")), num(p.get("aggval"))
         taxrate = round(100 * aggtax / aggval, 3) if aggtax and aggval else None
         if taxrate is None:
-            mt, mv = num(p.get("B25103_001E")), num(p.get("B25077_001E"))
+            mt, mv = num(p.get("medtax")), num(p.get("value"))
             taxrate = round(100 * mt / mv, 3) if mt and mv and mt < 10000 else None
         k = (key(name), st)
-        hv = zhvi.get(k, (None, None))[0] or num(p.get("B25077_001E"))
-        rent = zori.get(k, (None, None))[0] or num(p.get("B25064_001E"))
+        hv = zhvi.get(k, (None, None))[0] or num(p.get("value"))
+        rent = zori.get(k, (None, None))[0] or num(p.get("rent"))
         g = group_for(st, statefp, placefp)
         rec = {
             "n": name, "st": st, "pop": int(pop),
             "hv": int(hv) if hv else None, "hvz": 1 if k in zhvi else 0,
             "rent": int(rent) if rent else None, "rz": 1 if k in zori else 0,
-            "tax": taxrate, "inc": int(num(p.get("B19013_001E")) or 0) or None, "g": g,
+            "tax": taxrate, "inc": int(num(p.get("inc")) or 0) or None, "g": g,
         }
         if st == "IL":
             il_rows[key(name)] = rec
@@ -410,13 +438,14 @@ def main():
                 continue
             rates = next((il_tax[key(c)] for c in cands if key(c) in il_tax), {})
             rf = redfin.get(slug(town)) or {}
-            vals = sorted(set(rates.values()))
+            vals = sorted(set(v for c, v in rates.items() if c != "_varies"))
             suburbs.append({
                 "n": town, "slug": slug(town), "region": reg["name"], "pop": rec["pop"],
                 "hv": rec["hv"], "hvz": rec["hvz"], "rent": rec["rent"], "rz": rec["rz"],
                 "tax": rec["tax"], "inc": rec["inc"], "g": rec["g"],
                 "sales": vals[0] if len(vals) == 1 else (vals or None),
                 "redfin": rf.get("median_sale_price"),
+                "sv": 1 if rates.get("_varies") else 0,
             })
     log("Suburbs: %d matched, missing: %s" % (len(suburbs), missing))
     if len(suburbs) < 0.9 * len(chosen) or len(rows) < 5000:

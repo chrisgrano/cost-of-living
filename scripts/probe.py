@@ -4,7 +4,8 @@ import io, os, urllib.request, zipfile, traceback
 SOURCES = {
     "zhvi": "https://files.zillowstatic.com/research/public_csvs/zhvi/City_zhvi_uc_sfrcondo_tier_0.33_0.67_sm_sa_month.csv",
     "zori": "https://files.zillowstatic.com/research/public_csvs/zori/City_zori_uc_sfrcondomfr_sm_month.csv",
-    "acs": "https://api.census.gov/data/2024/acs/acs5?get=NAME,B01003_001E,B25077_001E,B25103_001E,B25064_001E,B19013_001E&for=place:*&in=state:17",
+    "acs": "https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25077.dat",
+    "sarpp": "https://apps.bea.gov/regional/zip/SARPP.zip",
     "marpp": "https://apps.bea.gov/regional/zip/MARPP.zip",
     "placecounty": "https://www2.census.gov/geo/docs/reference/codes2020/national_place_by_county2020.txt",
     "cbsa": "https://www2.census.gov/programs-surveys/metro-micro/geographies/reference-files/2023/delineation-files/list1_2023.xlsx",
