@@ -8,7 +8,7 @@ ACS 2024 B25090: 27847 places (column B25090_E001)
 ACS 2024 B25103: 32330 places (column B25103_E001)
 ACS 2024: 31868 places
 Redfin tracker failed (HTTP Error 403: Forbidden); using new-listing price per sq ft
-Redfin new-listing price per sq ft: 30451 towns (Naperville (272, '2026-10-31', 'list'))
+Redfin new-listing price per sq ft: 30454 towns (Naperville (274, '2026-11-30', 'list'))
 Zillow: 24164 home value towns, 4404 rent towns
 RPP: 387 metros, 51 states, 0 nonmetro areas (latest year 2024)
 County-metro pairs: 1915
@@ -20,6 +20,6 @@ Places kept: 15432 (of 31868)
 Not in regions.json (left out): []
 Suburbs: 48 matched, missing: []
 Wrote site files. Chicago metro group: ['Chicago-Naperville-Elgin, IL-IN', 101.8, 83.581, 128.111]
-Sample suburbs: [{"n": "Evanston", "slug": "evanston", "region": "North Shore", "pop": 76340, "hv": 494577, "hvz": 1, "ppsf": 332, "rent": 2558, "rz": 1, "tax": 1.826, "inc": 96434, "g": 122, "sales": 10.5, "redfin": 480915, "sv": 0}, {"n": "Wilmette", "slug": "wilmette", "region": "North Shore", "pop": 27503, "hv": 1017481, "hvz": 1, "ppsf": 497, "rent": 3551, "rz": 1, "tax": 1.761, "inc": 190662, "g": 122, "sales": 10.25, "redfin": 1014294, "sv": 0}, {"n": "Winnetka", "slug": "winnetka", "region": "North Shore", "pop": 12484, "hv": 1949069, "hvz": 1, "ppsf": 524, "rent": 1961, "rz": 1, "tax": 1.729, "inc": 250001, "g": 122, "sales": 10.25, "redfin": 1798749, "sv": 0}]
-Naperville: [{"n": "Naperville", "slug": "naperville", "region": "West", "pop": 150692, "hv": 617003, "hvz": 1, "ppsf": 272, "rent": 2186, "rz": 1, "tax": 1.872, "inc": 155105, "g": 122, "sales": 8.0, "redfin": 666536, "sv": 1}]
-Sample places: [{"n": "New York", "st": "NY", "pop": 8483844, "hv": 827886, "hvz": 1, "ppsf": 670, "rent": 3996, "rz": 1, "tax": 0.69, "inc": 80483, "g": 252}, {"n": "Los Angeles", "st": "CA", "pop": 3857263, "hv": 926192, "hvz": 1, "ppsf": 624, "rent": 2761, "rz": 1, "tax": 0.645, "inc": 81939, "g": 35}, {"n": "Chicago", "st": "IL", "pop": 2711226, "hv": 336918, "hvz": 1, "ppsf": 274, "rent": 2272, "rz": 1, "tax": 1.449, "inc": 77902, "g": 122}]
+Sample suburbs: [{"n": "Evanston", "slug": "evanston", "region": "North Shore", "pop": 76340, "hv": 494577, "hvz": 1, "ppsf": 337, "rent": 2558, "rz": 1, "tax": 1.826, "inc": 96434, "g": 122, "sales": 10.5, "redfin": 480915, "sv": 0}, {"n": "Wilmette", "slug": "wilmette", "region": "North Shore", "pop": 27503, "hv": 1017481, "hvz": 1, "ppsf": 514, "rent": 3551, "rz": 1, "tax": 1.761, "inc": 190662, "g": 122, "sales": 10.25, "redfin": 1014294, "sv": 0}, {"n": "Winnetka", "slug": "winnetka", "region": "North Shore", "pop": 12484, "hv": 1949069, "hvz": 1, "ppsf": 521, "rent": 1961, "rz": 1, "tax": 1.729, "inc": 250001, "g": 122, "sales": 10.25, "redfin": 1798749, "sv": 0}]
+Naperville: [{"n": "Naperville", "slug": "naperville", "region": "West", "pop": 150692, "hv": 617003, "hvz": 1, "ppsf": 274, "rent": 2186, "rz": 1, "tax": 1.872, "inc": 155105, "g": 122, "sales": 8.0, "redfin": 666536, "sv": 1}]
+Sample places: [{"n": "New York", "st": "NY", "pop": 8483844, "hv": 827886, "hvz": 1, "ppsf": 697, "rent": 3996, "rz": 1, "tax": 0.69, "inc": 80483, "g": 252}, {"n": "Los Angeles", "st": "CA", "pop": 3857263, "hv": 926192, "hvz": 1, "ppsf": 624, "rent": 2761, "rz": 1, "tax": 0.645, "inc": 81939, "g": 35}, {"n": "Chicago", "st": "IL", "pop": 2711226, "hv": 336918, "hvz": 1, "ppsf": 268, "rent": 2272, "rz": 1, "tax": 1.449, "inc": 77902, "g": 122}]
